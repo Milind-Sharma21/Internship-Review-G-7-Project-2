@@ -1,0 +1,9 @@
+{
+  "name": "syncdoc",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": ["server"],
+  "scripts": {
+    "dev:server": "npm run dev -w server"
+  }
+}
