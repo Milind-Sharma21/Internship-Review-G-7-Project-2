@@ -1,0 +1,25 @@
+{
+  "name": "internship-review-g-7-project-2",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Milind-Sharma21/Internship-Review-G-7-Project-2.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Milind-Sharma21/Internship-Review-G-7-Project-2/issues"
+  },
+  "homepage": "https://github.com/Milind-Sharma21/Internship-Review-G-7-Project-2#readme",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "mongoose": "^9.13.6"
+  }
+}
