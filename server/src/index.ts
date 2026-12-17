@@ -1,13 +1,18 @@
-import express from 'express';
-import type { Request, Response } from 'express';
+import http from 'node:http';
+import { createApp } from './app';
+import { config } from './config';
+import { connectDb } from './db';
 
-const app = express();
-const port = 4000;
+async function main(): Promise<void> {
+  await connectDb();
 
-app.get('/', (_req: Request, res: Response) => {
-  res.send('SyncDoc server is running');
-});
+  const server = http.createServer(createApp());
+  server.listen(config.port, () => {
+    console.log(`SyncDoc server on http://localhost:${config.port}`);
+  });
+}
 
-app.listen(port, () => {
-  console.log(`Server running at http://localhost:${port}`);
+main().catch((error: unknown) => {
+  console.error('Failed to start:', error);
+  process.exit(1);
 });
