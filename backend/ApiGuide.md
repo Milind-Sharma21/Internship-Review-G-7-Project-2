@@ -43,3 +43,39 @@ curl http://localhost:5000/health
    ```
 3. Open `http://localhost:5000/health` in your browser or run `curl http://localhost:5000/health`.
 4. Confirm you receive a `200 OK` JSON response with `"status": "ok"`.
+
+---
+
+## Day 2: MongoDB Connection & AST Architecture
+
+### Updated Health Check (`GET /health`)
+
+- **Endpoint:** `/health`
+- **Method:** `GET`
+- **Purpose:** Verify the backend server is running and check MongoDB connection status (`connected` or `disconnected`).
+- **Required Parameters / Request Body:** None
+
+#### Example Response (`200 OK`)
+
+```json
+{
+  "status": "ok",
+  "service": "SyncDoc Backend",
+  "database": "connected",
+  "timestamp": "2026-12-17T14:52:00.000Z"
+}
+```
+
+### AST Structure & Markdown-to-JSON Specification
+
+- Documented in [`docs/AST_ARCHITECTURE.md`](./docs/AST_ARCHITECTURE.md).
+- Defines the root `document` node and block types (`heading`, `paragraph`, `list`, `list_item`, `code`, `blockquote`) along with Markdown-to-JSON mapping examples.
+
+#### How to Test
+
+1. (Optional) Set `MONGODB_URI` in `backend/.env` if using a custom or Atlas database.
+2. Start the server from `backend/`:
+   ```bash
+   npm start
+   ```
+3. Request `GET http://localhost:5000/health` and verify `"database"` reports `"connected"` (when MongoDB is running) or `"disconnected"` (when offline).

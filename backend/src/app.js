@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const { getDBStatus } = require('./config/db');
 
 const app = express();
 
@@ -21,6 +22,7 @@ app.get('/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
     service: 'SyncDoc Backend',
+    database: getDBStatus(),
     timestamp: new Date().toISOString(),
   });
 });
