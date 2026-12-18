@@ -7,8 +7,16 @@ function read(name: string, fallback: string): string {
   return value !== undefined && value !== '' ? value : fallback;
 }
 
+function required(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value === '') {
+    throw new Error(`Missing ${name}. Add it to server/.env`);
+  }
+  return value;
+}
+
 export const config = {
   port: Number(read('PORT', '4000')),
-  mongoUri: read('MONGODB_URI', 'mongodb://127.0.0.1:27017/syncdoc'),
+  mongoUri: required('MONGODB_URI'),
   clientOrigin: read('CLIENT_ORIGIN', 'http://localhost:5173'),
 } as const;

@@ -4,11 +4,12 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-  "dev": "tsx watch src/index.ts",
-  "build": "tsc -p .",
-  "start": "node dist/index.js",
-  "typecheck": "tsc --noEmit"
-},
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p .",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "save-sample": "tsx src/scripts/saveSample.ts"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",
