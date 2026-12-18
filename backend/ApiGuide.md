@@ -79,3 +79,29 @@ curl http://localhost:5000/health
    npm start
    ```
 3. Request `GET http://localhost:5000/health` and verify `"database"` reports `"connected"` (when MongoDB is running) or `"disconnected"` (when offline).
+
+---
+
+## Day 3: Nested AST Database Schema & Recursive Pre-Save Validation
+
+### Document & ASTNode Model (`src/models/Document.js`)
+
+- **Purpose:** Stores SyncDoc documents in MongoDB with a nested Abstract Syntax Tree (`content`), optional `yjsState` binary buffer, `version`, and timestamps (`createdAt`, `updatedAt`).
+- **Allowed Node Types:** `document`, `heading`, `paragraph`, `list`, `list_item`, `code`, `blockquote`.
+- **Node Relationships:** Each `ASTNode` stores `id`, `type`, `content`, `attributes`, `parentId`, and recursive `children`.
+- **Recursive `pre('save')` Validation:**
+  - Ensures every node has a unique, non-empty `id` across the entire document.
+  - Enforces root node type `document` (and prevents nested `document` nodes).
+  - Enforces `list_item` nodes only appear directly inside `list` nodes.
+  - Validates `heading` `attributes.level` (`1` to `6`) and `list` `attributes.ordered` (`boolean`).
+  - Automatically syncs each node's `parentId` to match its parent in the tree.
+
+#### How to Test
+
+Run the AST schema validation unit tests from `backend/`:
+
+```bash
+npm test
+```
+
+This runs `tests/astSchema.test.js` using Node's built-in test runner and verifies valid nested ASTs as well as duplicate IDs, invalid heading levels, invalid list nesting, and invalid node types.
