@@ -8,7 +8,8 @@
     "build": "tsc -p .",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "save-sample": "tsx src/scripts/saveSample.ts"
+    "save-sample": "tsx src/scripts/saveSample.ts",
+    "test:ast": "tsx src/scripts/testAst.ts"
   },
   "keywords": [],
   "author": "",

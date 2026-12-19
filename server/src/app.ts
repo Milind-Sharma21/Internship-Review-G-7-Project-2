@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 import cors from 'cors';
 import { config } from './config';
 import { isDbConnected } from './db';
+import { documentsRouter } from './routes/documents';
 
 export function createApp(): express.Express {
   const app = express();
@@ -21,6 +22,8 @@ export function createApp(): express.Express {
       time: new Date().toISOString(),
     });
   });
+
+  app.use('/api/documents', documentsRouter);
 
   // Catches errors from any route and sends a clean JSON reply
   app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
