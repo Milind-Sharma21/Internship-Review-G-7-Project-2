@@ -105,3 +105,138 @@ npm test
 ```
 
 This runs `tests/astSchema.test.js` using Node's built-in test runner and verifies valid nested ASTs as well as duplicate IDs, invalid heading levels, invalid list nesting, and invalid node types.
+
+---
+
+## Day 4: Document Creation & Retrieval APIs
+
+### 1. Create Document
+
+- **Endpoint:** `/api/documents`
+- **Method:** `POST`
+- **Purpose:** Create a new SyncDoc document with a title and optional initial AST `content`.
+- **Request Body (JSON):**
+  - `title` (string, optional — defaults to `"Untitled Document"`)
+  - `content` (object, optional — root `ASTNode` with `type: "document"`)
+
+#### Example Request
+
+```bash
+curl -X POST http://localhost:5000/api/documents \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "Design Spec",
+    "content": {
+      "id": "root",
+      "type": "document",
+      "children": [
+        { "id": "blk-1", "type": "heading", "attributes": { "level": 1 }, "content": "Overview" }
+      ]
+    }
+  }'
+```
+
+#### Example Response (`201 Created`)
+
+```json
+{
+  "message": "Document created",
+  "document": {
+    "_id": "67642a1b2c3d4e5f6a7b8c9d",
+    "title": "Design Spec",
+    "version": 1,
+    "content": {
+      "id": "root",
+      "type": "document",
+      "content": "",
+      "attributes": {},
+      "parentId": null,
+      "children": [
+        {
+          "id": "blk-1",
+          "type": "heading",
+          "content": "Overview",
+          "attributes": { "level": 1 },
+          "parentId": "root",
+          "children": []
+        }
+      ]
+    },
+    "createdAt": "2026-12-19T15:20:00.000Z",
+    "updatedAt": "2026-12-19T15:20:00.000Z"
+  }
+}
+```
+
+---
+
+### 2. List All Documents
+
+- **Endpoint:** `/api/documents`
+- **Method:** `GET`
+- **Purpose:** Retrieve metadata for all documents sorted by `updatedAt` descending.
+- **Required Parameters / Request Body:** None
+
+#### Example Request
+
+```bash
+curl http://localhost:5000/api/documents
+```
+
+#### Example Response (`200 OK`)
+
+```json
+{
+  "count": 1,
+  "documents": [
+    {
+      "_id": "67642a1b2c3d4e5f6a7b8c9d",
+      "title": "Design Spec",
+      "version": 1,
+      "createdAt": "2026-12-19T15:20:00.000Z",
+      "updatedAt": "2026-12-19T15:20:00.000Z"
+    }
+  ]
+}
+```
+
+---
+
+### 3. Get Document by ID
+
+- **Endpoint:** `/api/documents/:id`
+- **Method:** `GET`
+- **Purpose:** Retrieve a single document and its full AST structure by MongoDB ObjectId.
+- **URL Parameter:** `id` (valid MongoDB ObjectId)
+
+#### Example Request
+
+```bash
+curl http://localhost:5000/api/documents/67642a1b2c3d4e5f6a7b8c9d
+```
+
+#### Example Response (`200 OK`)
+
+```json
+{
+  "document": {
+    "_id": "67642a1b2c3d4e5f6a7b8c9d",
+    "title": "Design Spec",
+    "version": 1,
+    "content": { "id": "root", "type": "document", "children": [] }
+  }
+}
+```
+
+#### Error Responses
+
+- `400 Bad Request`: `{ "error": "Invalid document ID" }` or AST validation failure.
+- `404 Not Found`: `{ "error": "Document not found" }`
+
+#### How to Test
+
+1. Run automated API & schema tests from `backend/`:
+   ```bash
+   npm test
+   ```
+2. With MongoDB connected and `npm start` running, test with `curl` or Postman using the example requests above.

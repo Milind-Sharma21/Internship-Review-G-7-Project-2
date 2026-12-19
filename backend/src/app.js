@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const { getDBStatus } = require('./config/db');
+const documentRoutes = require('./routes/documentRoutes');
 
 const app = express();
 
@@ -26,6 +27,9 @@ app.get('/health', (req, res) => {
     timestamp: new Date().toISOString(),
   });
 });
+
+// Document REST API routes
+app.use('/api/documents', documentRoutes);
 
 // Handle unknown routes (404)
 app.use((req, res) => {
