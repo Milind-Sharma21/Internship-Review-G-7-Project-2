@@ -14,6 +14,7 @@ describe('Document Creation & Retrieval APIs', () => {
   const origSave = Document.prototype.save;
   const origFind = Document.find;
   const origFindById = Document.findById;
+  const origFindByIdAndDelete = Document.findByIdAndDelete;
 
   before(async () => {
     // Stub Mongoose persistence with an in-memory store for offline testing
@@ -46,6 +47,13 @@ describe('Document Creation & Retrieval APIs', () => {
       select: async () => store.get(id.toString()) || null,
     });
 
+    Document.findByIdAndDelete = async (id) => {
+      const key = id.toString();
+      const doc = store.get(key) || null;
+      if (doc) store.delete(key);
+      return doc;
+    };
+
     await new Promise((resolve) => {
       server = http.createServer(app);
       server.listen(0, () => {
@@ -64,6 +72,7 @@ describe('Document Creation & Retrieval APIs', () => {
     Document.prototype.save = origSave;
     Document.find = origFind;
     Document.findById = origFindById;
+    Document.findByIdAndDelete = origFindByIdAndDelete;
     await new Promise((resolve) => server.close(resolve));
   });
 
@@ -134,5 +143,88 @@ describe('Document Creation & Retrieval APIs', () => {
     const missingId = new mongoose.Types.ObjectId().toString();
     const missingRes = await fetch(`${baseUrl}/api/documents/${missingId}`);
     assert.equal(missingRes.status, 404);
+  });
+
+  it('PUT /api/documents/:id updates title/AST and increments version', async () => {
+    const createRes = await fetch(`${baseUrl}/api/documents`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Draft v1' }),
+    });
+    const { document } = await createRes.json();
+
+    const updateRes = await fetch(`${baseUrl}/api/documents/${document._id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Final Spec',
+        content: {
+          id: 'root',
+          type: 'document',
+          children: [{ id: 'p-1', type: 'paragraph', content: 'Updated text' }],
+        },
+      }),
+    });
+
+    assert.equal(updateRes.status, 200);
+    const body = await updateRes.json();
+    assert.equal(body.document.title, 'Final Spec');
+    assert.equal(body.document.version, 2);
+    assert.equal(body.document.content.children[0].content, 'Updated text');
+  });
+
+  it('PATCH /api/documents/:id/blocks/:blockId updates a specific block and validates AST', async () => {
+    const createRes = await fetch(`${baseUrl}/api/documents`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Block Doc',
+        content: {
+          id: 'root',
+          type: 'document',
+          children: [
+            { id: 'blk-1', type: 'heading', attributes: { level: 1 }, content: 'Old Heading' },
+            { id: 'blk-2', type: 'paragraph', content: 'Initial paragraph' },
+          ],
+        },
+      }),
+    });
+    const { document } = await createRes.json();
+
+    const patchRes = await fetch(`${baseUrl}/api/documents/${document._id}/blocks/blk-2`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: 'Edited paragraph' }),
+    });
+    assert.equal(patchRes.status, 200);
+    const patchBody = await patchRes.json();
+    assert.equal(patchBody.block.content, 'Edited paragraph');
+    assert.equal(patchBody.document.version, 2);
+
+    const missingBlockRes = await fetch(`${baseUrl}/api/documents/${document._id}/blocks/blk-999`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: 'Nope' }),
+    });
+    assert.equal(missingBlockRes.status, 404);
+  });
+
+  it('DELETE /api/documents/:id deletes a document and returns 404 if already deleted', async () => {
+    const createRes = await fetch(`${baseUrl}/api/documents`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'To Delete' }),
+    });
+    const { document } = await createRes.json();
+
+    const delRes = await fetch(`${baseUrl}/api/documents/${document._id}`, {
+      method: 'DELETE',
+    });
+    assert.equal(delRes.status, 200);
+
+    const secondDelRes = await fetch(`${baseUrl}/api/documents/${document._id}`, {
+      method: 'DELETE',
+    });
+    assert.equal(secondDelRes.status, 404);
   });
 });

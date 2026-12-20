@@ -240,3 +240,124 @@ curl http://localhost:5000/api/documents/67642a1b2c3d4e5f6a7b8c9d
    npm test
    ```
 2. With MongoDB connected and `npm start` running, test with `curl` or Postman using the example requests above.
+
+---
+
+## Day 5: Document & AST Block Update / Delete APIs
+
+### 1. Update Document
+
+- **Endpoint:** `/api/documents/:id`
+- **Method:** `PUT`
+- **Purpose:** Update a document's `title` and/or full AST `content` and increment `version`.
+- **URL Parameter:** `id` (valid MongoDB ObjectId)
+- **Request Body (JSON):** At least one of `title` (non-empty string) or `content` (valid root AST object).
+
+#### Example Request
+
+```bash
+curl -X PUT http://localhost:5000/api/documents/67642a1b2c3d4e5f6a7b8c9d \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "Updated Design Spec",
+    "content": {
+      "id": "root",
+      "type": "document",
+      "children": [
+        { "id": "blk-1", "type": "paragraph", "content": "Updated content." }
+      ]
+    }
+  }'
+```
+
+#### Example Response (`200 OK`)
+
+```json
+{
+  "message": "Document updated",
+  "document": {
+    "_id": "67642a1b2c3d4e5f6a7b8c9d",
+    "title": "Updated Design Spec",
+    "version": 2,
+    "content": {
+      "id": "root",
+      "type": "document",
+      "children": [
+        { "id": "blk-1", "type": "paragraph", "content": "Updated content.", "parentId": "root", "children": [] }
+      ]
+    }
+  }
+}
+```
+
+---
+
+### 2. Update Specific AST Block
+
+- **Endpoint:** `/api/documents/:id/blocks/:blockId`
+- **Method:** `PATCH`
+- **Purpose:** Update a single AST block (`type`, `content`, `attributes`, or `children`) inside a document without replacing the whole document.
+- **URL Parameters:**
+  - `id` (valid MongoDB ObjectId)
+  - `blockId` (AST node `id`, e.g., `"blk-1"`)
+- **Request Body (JSON):** Any combination of `type`, `content`, `attributes`, `children`.
+
+#### Example Request
+
+```bash
+curl -X PATCH http://localhost:5000/api/documents/67642a1b2c3d4e5f6a7b8c9d/blocks/blk-1 \
+  -H "Content-Type: application/json" \
+  -d '{ "content": "Edited paragraph text" }'
+```
+
+#### Example Response (`200 OK`)
+
+```json
+{
+  "message": "Block updated",
+  "block": {
+    "id": "blk-1",
+    "type": "paragraph",
+    "content": "Edited paragraph text",
+    "attributes": {},
+    "parentId": "root",
+    "children": []
+  },
+  "document": {
+    "_id": "67642a1b2c3d4e5f6a7b8c9d",
+    "version": 3
+  }
+}
+```
+
+---
+
+### 3. Delete Document
+
+- **Endpoint:** `/api/documents/:id`
+- **Method:** `DELETE`
+- **Purpose:** Delete a document by its MongoDB ObjectId.
+- **URL Parameter:** `id` (valid MongoDB ObjectId)
+
+#### Example Request
+
+```bash
+curl -X DELETE http://localhost:5000/api/documents/67642a1b2c3d4e5f6a7b8c9d
+```
+
+#### Example Response (`200 OK`)
+
+```json
+{
+  "message": "Document deleted",
+  "id": "67642a1b2c3d4e5f6a7b8c9d"
+}
+```
+
+#### How to Test
+
+Run the full automated test suite from `backend/`:
+
+```bash
+npm test
+```
