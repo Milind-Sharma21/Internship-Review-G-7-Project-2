@@ -1,0 +1,118 @@
+const { Server } = require('socket.io');
+
+const ROOM_PREFIX = 'doc:';
+
+/**
+ * Helper to build a consistent Socket.io room name for a document.
+ */
+function getRoomName(documentId) {
+  return `${ROOM_PREFIX}${documentId}`;
+}
+
+/**
+ * Attach Socket.io to an HTTP server and manage document room join/leave events.
+ *
+ * @param {import('http').Server} httpServer
+ * @returns {Server} Socket.io server instance
+ */
+function setupSocketIO(httpServer) {
+  const io = new Server(httpServer, {
+    cors: {
+      origin: process.env.CLIENT_ORIGIN || 'http://localhost:3000',
+      credentials: true,
+    },
+  });
+
+  io.on('connection', (socket) => {
+    /**
+     * Join a document room for real-time collaboration.
+     * Payload: { documentId: string, user?: { id?: string, name?: string } }
+     */
+    socket.on('join-document', (payload = {}) => {
+      const { documentId, user = {} } = payload;
+
+      if (!documentId || typeof documentId !== 'string' || !documentId.trim()) {
+        socket.emit('socket-error', { message: 'Valid documentId is required to join' });
+        return;
+      }
+
+      const cleanDocId = documentId.trim();
+      const room = getRoomName(cleanDocId);
+
+      // Leave any previous document room this socket was in
+      if (socket.data.documentId && socket.data.documentId !== cleanDocId) {
+        const prevRoom = getRoomName(socket.data.documentId);
+        socket.leave(prevRoom);
+        socket.to(prevRoom).emit('user-left', {
+          documentId: socket.data.documentId,
+          socketId: socket.id,
+          user: socket.data.user || {},
+        });
+      }
+
+      socket.data.documentId = cleanDocId;
+      socket.data.user = {
+        id: user.id || socket.id,
+        name: user.name || 'Anonymous',
+      };
+
+      socket.join(room);
+
+      // Confirm join to the requesting client
+      socket.emit('joined-document', {
+        documentId: cleanDocId,
+        room,
+        socketId: socket.id,
+        user: socket.data.user,
+      });
+
+      // Notify other clients in the room
+      socket.to(room).emit('user-joined', {
+        documentId: cleanDocId,
+        socketId: socket.id,
+        user: socket.data.user,
+      });
+    });
+
+    /**
+     * Explicitly leave a document room.
+     * Payload: { documentId?: string }
+     */
+    socket.on('leave-document', (payload = {}) => {
+      const documentId = payload.documentId || socket.data.documentId;
+      if (!documentId) return;
+
+      const room = getRoomName(documentId);
+      socket.leave(room);
+
+      socket.to(room).emit('user-left', {
+        documentId,
+        socketId: socket.id,
+        user: socket.data.user || {},
+      });
+
+      if (socket.data.documentId === documentId) {
+        socket.data.documentId = null;
+      }
+    });
+
+    /**
+     * Notify document room members when a socket disconnects unexpectedly.
+     */
+    socket.on('disconnecting', () => {
+      const documentId = socket.data.documentId;
+      if (!documentId) return;
+
+      const room = getRoomName(documentId);
+      socket.to(room).emit('user-left', {
+        documentId,
+        socketId: socket.id,
+        user: socket.data.user || {},
+      });
+    });
+  });
+
+  return io;
+}
+
+module.exports = { setupSocketIO, getRoomName };

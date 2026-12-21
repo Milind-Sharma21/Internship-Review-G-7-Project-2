@@ -361,3 +361,50 @@ Run the full automated test suite from `backend/`:
 ```bash
 npm test
 ```
+
+---
+
+## Day 6: Socket.io Integration & Document Room Lifecycle
+
+WebSocket Server URL: `ws://localhost:5000` (via Socket.io)
+
+### Client-to-Server Events
+
+| Event | Payload | Purpose |
+| :--- | :--- | :--- |
+| `join-document` | `{ "documentId": "doc-101", "user": { "id": "u1", "name": "Alice" } }` | Join the Socket.io room `doc:<documentId>` for real-time collaboration. |
+| `leave-document` | `{ "documentId": "doc-101" }` | Leave the document room and notify other collaborators. |
+
+### Server-to-Client Events
+
+| Event | Payload | Purpose |
+| :--- | :--- | :--- |
+| `joined-document` | `{ "documentId": "doc-101", "room": "doc:doc-101", "socketId": "...", "user": { "id": "u1", "name": "Alice" } }` | Confirms to the connecting client that it joined the document room. |
+| `user-joined` | `{ "documentId": "doc-101", "socketId": "...", "user": { "id": "u1", "name": "Alice" } }` | Broadcast to other clients in the room when a new user joins. |
+| `user-left` | `{ "documentId": "doc-101", "socketId": "...", "user": { "id": "u1", "name": "Alice" } }` | Broadcast to other clients when a user leaves or disconnects. |
+| `socket-error` | `{ "message": "Valid documentId is required to join" }` | Sent when a client sends an invalid room payload. |
+
+#### Example Client Usage (JavaScript)
+
+```javascript
+import { io } from "socket.io-client";
+
+const socket = io("http://localhost:5000");
+
+socket.emit("join-document", {
+  documentId: "67642a1b2c3d4e5f6a7b8c9d",
+  user: { id: "u1", name: "Alice" }
+});
+
+socket.on("joined-document", (data) => console.log("Joined:", data));
+socket.on("user-joined", (data) => console.log("User joined:", data));
+socket.on("user-left", (data) => console.log("User left:", data));
+```
+
+#### How to Test
+
+Run the automated test suite (which spins up a live HTTP + Socket.io server and connects `socket.io-client` instances) from `backend/`:
+
+```bash
+npm test
+```
