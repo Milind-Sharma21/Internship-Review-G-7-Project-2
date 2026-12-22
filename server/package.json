@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "save-sample": "tsx src/scripts/saveSample.ts",
     "test:ast": "tsx src/scripts/testAst.ts",
-    "test:convert": "tsx src/scripts/testConvert.ts"
+    "test:convert": "tsx src/scripts/testConvert.ts",
+    "test:sync": "tsx src/scripts/testSync.ts"
   },
   "keywords": [],
   "author": "",
