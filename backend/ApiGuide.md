@@ -408,3 +408,52 @@ Run the automated test suite (which spins up a live HTTP + Socket.io server and 
 ```bash
 npm test
 ```
+
+---
+
+## Day 7: Yjs CRDT Synchronization Engine
+
+### WebSocket Events for Collaborative Sync
+
+| Direction | Event | Payload | Purpose |
+| :--- | :--- | :--- | :--- |
+| Server -> Client | `yjs-sync-state` | `{ "documentId": "...", "update": "<Buffer>" }` | Automatically sent on `join-document` with the full encoded `Y.Doc` state. |
+| Client -> Server | `sync-step-1` | `{ "documentId": "...", "stateVector": "<Buffer>" }` | Client sends its Yjs state vector to request only missing updates. |
+| Server -> Client | `sync-step-2` | `{ "documentId": "...", "update": "<Buffer>" }` | Server responds with the encoded diff update relative to `stateVector`. |
+| Client <-> Server | `yjs-update` | `{ "documentId": "...", "update": "<Buffer>", "senderId"?: "..." }` | Client sends incremental CRDT update; server applies it to the room `Y.Doc` and broadcasts to peers. |
+
+#### Example Client Usage (`yjs` + `socket.io-client`)
+
+```javascript
+import * as Y from "yjs";
+import { io } from "socket.io-client";
+
+const ydoc = new Y.Doc();
+const socket = io("http://localhost:5000");
+
+socket.emit("join-document", { documentId: "doc-101", user: { name: "Alice" } });
+
+socket.on("yjs-sync-state", ({ update }) => {
+  Y.applyUpdate(ydoc, new Uint8Array(update), "remote");
+});
+
+socket.on("yjs-update", ({ update }) => {
+  Y.applyUpdate(ydoc, new Uint8Array(update), "remote");
+});
+
+ydoc.on("update", (update, origin) => {
+  if (origin !== "remote") {
+    socket.emit("yjs-update", { documentId: "doc-101", update });
+  }
+});
+```
+
+#### How to Test
+
+Run the test suite from `backend/`:
+
+```bash
+npm test
+```
+
+`tests/yjsSync.test.js` verifies concurrent edits from multiple clients converge identically without overwriting, late-joiner synchronization, and invalid payload handling.

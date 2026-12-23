@@ -1,4 +1,5 @@
 const { Server } = require('socket.io');
+const yjsManager = require('./yjsManager');
 
 const ROOM_PREFIX = 'doc:';
 
@@ -10,7 +11,7 @@ function getRoomName(documentId) {
 }
 
 /**
- * Attach Socket.io to an HTTP server and manage document room join/leave events.
+ * Attach Socket.io to an HTTP server and manage document rooms + Yjs CRDT sync.
  *
  * @param {import('http').Server} httpServer
  * @returns {Server} Socket.io server instance
@@ -66,12 +67,65 @@ function setupSocketIO(httpServer) {
         user: socket.data.user,
       });
 
+      // Send current Yjs CRDT state to the newly joined client
+      socket.emit('yjs-sync-state', {
+        documentId: cleanDocId,
+        update: yjsManager.getEncodedState(cleanDocId),
+      });
+
       // Notify other clients in the room
       socket.to(room).emit('user-joined', {
         documentId: cleanDocId,
         socketId: socket.id,
         user: socket.data.user,
       });
+    });
+
+    /**
+     * Yjs Sync Step 1: Client sends its state vector; server responds with missing updates (sync-step-2).
+     * Payload: { documentId: string, stateVector: Uint8Array|Buffer|number[] }
+     */
+    socket.on('sync-step-1', (payload = {}) => {
+      const documentId = payload.documentId || socket.data.documentId;
+      if (!documentId || !payload.stateVector) {
+        socket.emit('socket-error', { message: 'documentId and stateVector are required for sync-step-1' });
+        return;
+      }
+
+      try {
+        const diff = yjsManager.getStateDiff(documentId, payload.stateVector);
+        socket.emit('sync-step-2', {
+          documentId,
+          update: diff,
+        });
+      } catch (error) {
+        socket.emit('socket-error', { message: error.message });
+      }
+    });
+
+    /**
+     * Yjs Update: Client sends a CRDT delta update; server applies it and broadcasts to peers.
+     * Payload: { documentId: string, update: Uint8Array|Buffer|number[] }
+     */
+    socket.on('yjs-update', (payload = {}) => {
+      const documentId = payload.documentId || socket.data.documentId;
+      if (!documentId || !payload.update) {
+        socket.emit('socket-error', { message: 'documentId and update are required for yjs-update' });
+        return;
+      }
+
+      try {
+        const applied = yjsManager.applyYjsUpdate(documentId, payload.update, socket.id);
+        const room = getRoomName(documentId);
+
+        socket.to(room).emit('yjs-update', {
+          documentId,
+          update: Buffer.from(applied),
+          senderId: socket.id,
+        });
+      } catch (error) {
+        socket.emit('socket-error', { message: error.message });
+      }
     });
 
     /**
