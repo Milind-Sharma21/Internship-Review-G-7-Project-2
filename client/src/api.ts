@@ -3,6 +3,9 @@ import type { DocumentDetail, DocumentSummary } from './types';
 export const API_URL: string =
   (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:4000';
 
+// Address of the live-editing server, for example ws://localhost:4000/collab
+export const COLLAB_URL: string = `${API_URL.replace(/^http/, 'ws')}/collab`;
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     headers: { 'Content-Type': 'application/json' },

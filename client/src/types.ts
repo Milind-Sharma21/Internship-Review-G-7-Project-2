@@ -1,10 +1,8 @@
-export type NodeKind =
-  | 'heading'
-  | 'paragraph'
-  | 'code'
-  | 'quote'
-  | 'bulletList'
-  | 'listItem';
+// The kinds of blocks the toolbar can add
+export const BLOCK_KINDS = ['heading', 'paragraph', 'code', 'quote', 'bulletList'] as const;
+export type BlockKind = (typeof BLOCK_KINDS)[number];
+
+export type NodeKind = BlockKind | 'listItem';
 
 // One block of a document
 export interface AstNode {
