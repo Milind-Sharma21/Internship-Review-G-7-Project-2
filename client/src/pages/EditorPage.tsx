@@ -3,10 +3,12 @@ import { Link, useParams } from 'react-router-dom';
 import { getDocument } from '../api';
 import { BlockEditor } from '../components/BlockEditor';
 import { useCollabDoc } from '../collab/useCollabDoc';
+import { loadUser } from '../collab/user';
 
 function LiveEditor({ docId }: { docId: string }) {
   const [title, setTitle] = useState('');
-  const { session, status, synced } = useCollabDoc(docId);
+  const [user] = useState(() => loadUser());
+  const { session, status, synced } = useCollabDoc(docId, user);
 
   useEffect(() => {
     getDocument(docId)

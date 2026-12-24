@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import * as Y from 'yjs';
 import { createYBlock, getBlocks } from '../collab/yBlocks';
+import { usePeers } from '../collab/usePeers';
 import type { CollabSession, ConnectionStatus } from '../collab/useCollabDoc';
 import { BLOCK_KINDS } from '../types';
 import type { BlockKind } from '../types';
 import { Block } from './Block';
+import { PresenceBar } from './PresenceBar';
 
 // Keeps a list of blocks that updates when blocks are added or removed
 function useBlocks(doc: Y.Doc): Y.Map<unknown>[] {
@@ -27,8 +29,9 @@ interface Props {
 }
 
 export function BlockEditor({ session, status }: Props) {
-  const { doc } = session;
+  const { doc, provider } = session;
   const blocks = useBlocks(doc);
+  const peers = usePeers(provider.awareness);
 
   const addBlock = (kind: BlockKind): void => {
     getBlocks(doc).push([createYBlock(kind)]);
@@ -42,7 +45,7 @@ export function BlockEditor({ session, status }: Props) {
 
   return (
     <div className="editor">
-      <p className="status">Connection: {status}</p>
+      <PresenceBar peers={peers} selfId={provider.awareness.clientID} status={status} />
 
       <div className="toolbar">
         {BLOCK_KINDS.map((kind) => (
@@ -53,7 +56,13 @@ export function BlockEditor({ session, status }: Props) {
       </div>
 
       {blocks.map((block) => (
-        <Block key={String(block.get('nodeId'))} block={block} onDelete={removeBlock} />
+        <Block
+          key={String(block.get('nodeId'))}
+          block={block}
+          awareness={provider.awareness}
+          peers={peers}
+          onDelete={removeBlock}
+        />
       ))}
     </div>
   );

@@ -25,3 +25,16 @@ export interface DocumentSummary {
 export interface DocumentDetail extends DocumentSummary {
   blocks: AstNode[];
 }
+
+// A person using the editor
+export interface UserInfo {
+  name: string;
+  color: string;
+}
+
+// The note every browser shares about itself
+export interface PeerState {
+  user: UserInfo;
+  editingBlockId: string | null;
+  editingSince: number;
+}
