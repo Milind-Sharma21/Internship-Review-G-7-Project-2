@@ -29,7 +29,7 @@ function setupSocketIO(httpServer) {
      * Join a document room for real-time collaboration.
      * Payload: { documentId: string, user?: { id?: string, name?: string } }
      */
-    socket.on('join-document', (payload = {}) => {
+    socket.on('join-document', async (payload = {}) => {
       const { documentId, user = {} } = payload;
 
       if (!documentId || typeof documentId !== 'string' || !documentId.trim()) {
@@ -58,6 +58,9 @@ function setupSocketIO(httpServer) {
       };
 
       socket.join(room);
+
+      // Hydrate Y.Doc from MongoDB if persisted state exists
+      await yjsManager.loadYDocFromDB(cleanDocId);
 
       // Confirm join to the requesting client
       socket.emit('joined-document', {
@@ -123,16 +126,34 @@ function setupSocketIO(httpServer) {
           update: Buffer.from(applied),
           senderId: socket.id,
         });
+
+        // Schedule debounced persistence to MongoDB
+        yjsManager.schedulePersist(documentId);
       } catch (error) {
         socket.emit('socket-error', { message: error.message });
       }
     });
 
     /**
+     * Explicitly flush and persist the current Y.Doc state to MongoDB.
+     * Payload: { documentId?: string }
+     */
+    socket.on('save-document', async (payload = {}) => {
+      const documentId = payload.documentId || socket.data.documentId;
+      if (!documentId) {
+        socket.emit('socket-error', { message: 'documentId is required to save' });
+        return;
+      }
+
+      const saved = await yjsManager.flushPersist(documentId);
+      socket.emit('document-saved', { documentId, saved });
+    });
+
+    /**
      * Explicitly leave a document room.
      * Payload: { documentId?: string }
      */
-    socket.on('leave-document', (payload = {}) => {
+    socket.on('leave-document', async (payload = {}) => {
       const documentId = payload.documentId || socket.data.documentId;
       if (!documentId) return;
 
@@ -147,6 +168,12 @@ function setupSocketIO(httpServer) {
 
       if (socket.data.documentId === documentId) {
         socket.data.documentId = null;
+      }
+
+      // Flush pending DB save when the last user leaves the room
+      const roomSockets = io.sockets.adapter.rooms.get(room);
+      if (!roomSockets || roomSockets.size === 0) {
+        await yjsManager.flushPersist(documentId);
       }
     });
 
@@ -163,6 +190,11 @@ function setupSocketIO(httpServer) {
         socketId: socket.id,
         user: socket.data.user || {},
       });
+
+      const roomSockets = io.sockets.adapter.rooms.get(room);
+      if (roomSockets && roomSockets.size <= 1) {
+        yjsManager.flushPersist(documentId);
+      }
     });
   });
 

@@ -1,10 +1,18 @@
 const Y = require('yjs');
+const mongoose = require('mongoose');
+const { Document } = require('../models/Document');
+const { getDBStatus } = require('../config/db');
 
 /**
  * In-memory store mapping documentId -> Y.Doc instance.
  * Each active document room shares one authoritative CRDT Y.Doc on the server.
  */
 const docsById = new Map();
+
+/**
+ * Debounce timers for pending MongoDB saves per documentId.
+ */
+const persistTimers = new Map();
 
 /**
  * Safely convert an incoming update/stateVector (Buffer, Uint8Array, ArrayBuffer, or number[])
@@ -83,11 +91,127 @@ function getStateDiff(documentId, stateVector) {
 }
 
 /**
- * Remove a Y.Doc from memory (useful for cleanup or testing).
+ * Check whether MongoDB persistence can run for a given documentId.
+ */
+function canPersist(documentId, force = false) {
+  if (!mongoose.isValidObjectId(documentId)) {
+    return false;
+  }
+  return force || getDBStatus() === 'connected';
+}
+
+/**
+ * Load persisted Yjs binary state from MongoDB into the in-memory Y.Doc.
+ *
+ * @param {string} documentId
+ * @param {{ force?: boolean }} [options]
+ * @returns {Promise<Y.Doc>}
+ */
+async function loadYDocFromDB(documentId, options = {}) {
+  const ydoc = getOrCreateYDoc(documentId);
+
+  if (!canPersist(documentId, options.force)) {
+    return ydoc;
+  }
+
+  try {
+    const doc = await Document.findById(documentId);
+    if (doc && doc.yjsState && doc.yjsState.length > 0) {
+      Y.applyUpdate(ydoc, new Uint8Array(doc.yjsState), 'db-load');
+    }
+  } catch (error) {
+    console.error(`Failed to load Yjs state for ${documentId}:`, error.message);
+  }
+
+  return ydoc;
+}
+
+/**
+ * Persist the current Y.Doc binary state and AST block snapshot to MongoDB.
+ *
+ * @param {string} documentId
+ * @param {{ force?: boolean }} [options]
+ * @returns {Promise<boolean>} True if saved, false if skipped or failed
+ */
+async function saveYDocToDB(documentId, options = {}) {
+  if (!canPersist(documentId, options.force)) {
+    return false;
+  }
+
+  try {
+    const doc = await Document.findById(documentId);
+    if (!doc) return false;
+
+    const ydoc = getOrCreateYDoc(documentId);
+    doc.yjsState = Buffer.from(Y.encodeStateAsUpdate(ydoc));
+
+    // Sync Yjs 'blocks' array into MongoDB AST snapshot if blocks exist
+    const yBlocks = ydoc.getArray('blocks').toArray();
+    if (yBlocks.length > 0) {
+      doc.content = {
+        id: doc.content?.id || 'root',
+        type: 'document',
+        content: '',
+        attributes: doc.content?.attributes || {},
+        parentId: null,
+        children: yBlocks,
+      };
+      doc.markModified('content');
+    }
+
+    doc.version = (doc.version || 1) + 1;
+    await doc.save();
+    return true;
+  } catch (error) {
+    console.error(`Failed to persist Yjs state for ${documentId}:`, error.message);
+    return false;
+  }
+}
+
+/**
+ * Schedule a debounced MongoDB save so rapid edits don't flood the database.
+ *
+ * @param {string} documentId
+ * @param {number} [delayMs=500]
+ */
+function schedulePersist(documentId, delayMs = 500) {
+  if (persistTimers.has(documentId)) {
+    clearTimeout(persistTimers.get(documentId));
+  }
+
+  const timer = setTimeout(() => {
+    persistTimers.delete(documentId);
+    saveYDocToDB(documentId);
+  }, delayMs);
+
+  persistTimers.set(documentId, timer);
+}
+
+/**
+ * Immediately flush any pending debounced save for a document.
+ *
+ * @param {string} documentId
+ * @param {{ force?: boolean }} [options]
+ * @returns {Promise<boolean>}
+ */
+async function flushPersist(documentId, options = {}) {
+  if (persistTimers.has(documentId)) {
+    clearTimeout(persistTimers.get(documentId));
+    persistTimers.delete(documentId);
+  }
+  return saveYDocToDB(documentId, options);
+}
+
+/**
+ * Remove a Y.Doc and any pending save timer from memory.
  *
  * @param {string} documentId
  */
 function clearYDoc(documentId) {
+  if (persistTimers.has(documentId)) {
+    clearTimeout(persistTimers.get(documentId));
+    persistTimers.delete(documentId);
+  }
   const ydoc = docsById.get(documentId);
   if (ydoc) {
     ydoc.destroy();
@@ -100,6 +224,10 @@ module.exports = {
   applyYjsUpdate,
   getEncodedState,
   getStateDiff,
+  loadYDocFromDB,
+  saveYDocToDB,
+  schedulePersist,
+  flushPersist,
   clearYDoc,
   toUint8Array,
 };

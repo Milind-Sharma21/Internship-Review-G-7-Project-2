@@ -457,3 +457,33 @@ npm test
 ```
 
 `tests/yjsSync.test.js` verifies concurrent edits from multiple clients converge identically without overwriting, late-joiner synchronization, and invalid payload handling.
+
+---
+
+## Day 8: Yjs State Persistence & AST Snapshot Sync
+
+### How Persistence Works
+
+- When a client emits `join-document` with a valid MongoDB `documentId`, the server hydrates the room's `Y.Doc` from `Document.yjsState` in MongoDB before sending `yjs-sync-state`.
+- When `yjs-update` events arrive, the server schedules a debounced save (`500ms`) that stores:
+  1. `yjsState` (encoded binary `Y.Doc` buffer)
+  2. `content.children` (AST snapshot synced from `ydoc.getArray('blocks')`)
+  3. Incremented `version`
+- When the last client leaves or disconnects from a room, any pending save is flushed immediately.
+
+### WebSocket Events
+
+| Direction | Event | Payload | Purpose |
+| :--- | :--- | :--- | :--- |
+| Client -> Server | `save-document` | `{ "documentId": "67642a1b2c3d4e5f6a7b8c9d" }` | Immediately flush and persist the current `Y.Doc` state to MongoDB. |
+| Server -> Client | `document-saved` | `{ "documentId": "67642a1b2c3d4e5f6a7b8c9d", "saved": true }` | Confirms whether the document state was saved to MongoDB. |
+
+#### How to Test
+
+Run the test suite from `backend/`:
+
+```bash
+npm test
+```
+
+`tests/yjsPersistence.test.js` verifies saving `yjsState` + AST block snapshots, clearing in-memory `Y.Doc` state (simulating a restart), and restoring all blocks via `loadYDocFromDB()`.
