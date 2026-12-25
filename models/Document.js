@@ -14,5 +14,5 @@ const documentSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
-
+documentSchema.index({ ownerId: 1, isArchived: 1, updatedAt: -1 });
 module.exports = mongoose.model("Document", documentSchema);

@@ -37,5 +37,6 @@ const documentOperationSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
-
+documentOperationSchema.index({ documentId: 1, baseVersion: 1, targetVersion: 1 });
+documentOperationSchema.index({ documentId: 1, createdAt: -1 });
 module.exports = mongoose.model("DocumentOperation", documentOperationSchema);
