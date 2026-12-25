@@ -11,7 +11,10 @@
     "save-sample": "tsx src/scripts/saveSample.ts",
     "test:ast": "tsx src/scripts/testAst.ts",
     "test:convert": "tsx src/scripts/testConvert.ts",
-    "test:sync": "tsx src/scripts/testSync.ts"
+    "test:sync": "tsx src/scripts/testSync.ts",
+    "test:markdown": "tsx src/scripts/testMarkdown.ts",
+    "import-sample": "tsx src/scripts/importSample.ts",
+    "load-test": "tsx src/scripts/loadTest.ts"
   },
   "keywords": [],
   "author": "",

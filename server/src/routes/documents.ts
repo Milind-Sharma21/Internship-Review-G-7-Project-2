@@ -2,6 +2,7 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import type { HydratedDocument } from 'mongoose';
 import { randomUUID } from 'node:crypto';
+import { parseMarkdown } from '../markdown/parseMarkdown';
 import { DocumentModel } from '../models/Document';
 import type { DocumentAttrs } from '../models/Document';
 import type { AstNode } from '../models/ast';
@@ -52,6 +53,23 @@ documentsRouter.post(
       return;
     }
     const doc = await DocumentModel.create({ title, blocks: starterBlocks() });
+    res.status(201).json(serialize(doc));
+  }),
+);
+
+// POST /api/documents/import-markdown  -> create a document from Markdown text
+// body: { "title": "...", "markdown": "# Heading ..." }
+documentsRouter.post(
+  '/import-markdown',
+  asyncHandler(async (req, res) => {
+    const body: unknown = req.body;
+    const title = readString(body, 'title')?.trim();
+    const markdown = readString(body, 'markdown');
+    if (!title || markdown === null || markdown.trim() === '') {
+      res.status(400).json({ error: 'title and markdown are required' });
+      return;
+    }
+    const doc = await DocumentModel.create({ title, blocks: parseMarkdown(markdown) });
     res.status(201).json(serialize(doc));
   }),
 );

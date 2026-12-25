@@ -1,15 +1,17 @@
-# SyncDoc - Collaborative Document Engine
+## Live collaboration
+Each open document is a room on the server (`ws://localhost:4000/collab/<documentId>`).
+Edits are merged with Yjs (CRDT). The server saves the live state in `yjsstates`
+and the validated block tree in `documents`.
+Presence (who is online) and block locks ("X is editing") use Yjs awareness.
 
-SyncDoc is a collaborative document editor with AST-based conflict resolution.
-Multiple users can edit the same document at the same time without losing work.
+## Markdown to JSON
+`POST /api/documents/import-markdown` with `{ "title": "...", "markdown": "..." }`
+converts Markdown into the block tree.
 
-## Tech stack
-- Backend: Node.js, Express, Mongoose, MongoDB, Yjs (CRDT), ws
-- Frontend: React, TypeScript
-
-## How to run (so far)
-1. Install Node.js, Git and MongoDB
-2. `npm install`
-3. Create `server/.env` from `server/.env.example`
-4. `npm run dev:server`
-5. Open http://localhost:4000
+## Tests
+- `npm run test:ast -w server` - tree validation
+- `npm run test:convert -w server` - AST and Yjs conversion
+- `npm run test:markdown -w server` - Markdown parser
+- `npm run test:sync -w server` - live sync (server must be running)
+- `npm run load-test -w server` - 10 clients editing at once (server must be running)
+- `npm run test -w client` - cursor logic
