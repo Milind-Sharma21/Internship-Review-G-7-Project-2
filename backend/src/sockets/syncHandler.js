@@ -1,5 +1,6 @@
 const { Server } = require('socket.io');
 const yjsManager = require('./yjsManager');
+const presence = require('./presenceHandler');
 
 const ROOM_PREFIX = 'doc:';
 
@@ -11,7 +12,35 @@ function getRoomName(documentId) {
 }
 
 /**
- * Attach Socket.io to an HTTP server and manage document rooms + Yjs CRDT sync.
+ * Clean up user presence and release any held block locks when a socket leaves a document.
+ */
+function handleRoomExit(io, socket, documentId, reason = 'leave') {
+  const room = getRoomName(documentId);
+  const { activeUsers, releasedBlockIds } = presence.removeUserFromRoom(documentId, socket.id);
+
+  socket.to(room).emit('user-left', {
+    documentId,
+    socketId: socket.id,
+    user: socket.data.user || {},
+  });
+
+  io.to(room).emit('active-users', {
+    documentId,
+    activeUsers,
+  });
+
+  for (const blockId of releasedBlockIds) {
+    io.to(room).emit('block-unlocked', {
+      documentId,
+      blockId,
+      socketId: socket.id,
+      reason,
+    });
+  }
+}
+
+/**
+ * Attach Socket.io to an HTTP server and manage rooms, Yjs CRDT sync, presence & block locks.
  *
  * @param {import('http').Server} httpServer
  * @returns {Server} Socket.io server instance
@@ -42,13 +71,9 @@ function setupSocketIO(httpServer) {
 
       // Leave any previous document room this socket was in
       if (socket.data.documentId && socket.data.documentId !== cleanDocId) {
-        const prevRoom = getRoomName(socket.data.documentId);
-        socket.leave(prevRoom);
-        socket.to(prevRoom).emit('user-left', {
-          documentId: socket.data.documentId,
-          socketId: socket.id,
-          user: socket.data.user || {},
-        });
+        const prevDocId = socket.data.documentId;
+        socket.leave(getRoomName(prevDocId));
+        handleRoomExit(io, socket, prevDocId, 'switch-room');
       }
 
       socket.data.documentId = cleanDocId;
@@ -61,6 +86,9 @@ function setupSocketIO(httpServer) {
 
       // Hydrate Y.Doc from MongoDB if persisted state exists
       await yjsManager.loadYDocFromDB(cleanDocId);
+
+      // Register presence
+      const presenceState = presence.addUserToRoom(cleanDocId, socket.id, socket.data.user);
 
       // Confirm join to the requesting client
       socket.emit('joined-document', {
@@ -76,17 +104,27 @@ function setupSocketIO(httpServer) {
         update: yjsManager.getEncodedState(cleanDocId),
       });
 
-      // Notify other clients in the room
+      // Send current active users and block locks to the joining client
+      socket.emit('presence-state', {
+        documentId: cleanDocId,
+        ...presenceState,
+      });
+
+      // Notify other clients in the room & broadcast updated active user list
       socket.to(room).emit('user-joined', {
         documentId: cleanDocId,
         socketId: socket.id,
         user: socket.data.user,
       });
+
+      io.to(room).emit('active-users', {
+        documentId: cleanDocId,
+        activeUsers: presenceState.activeUsers,
+      });
     });
 
     /**
      * Yjs Sync Step 1: Client sends its state vector; server responds with missing updates (sync-step-2).
-     * Payload: { documentId: string, stateVector: Uint8Array|Buffer|number[] }
      */
     socket.on('sync-step-1', (payload = {}) => {
       const documentId = payload.documentId || socket.data.documentId;
@@ -108,7 +146,6 @@ function setupSocketIO(httpServer) {
 
     /**
      * Yjs Update: Client sends a CRDT delta update; server applies it and broadcasts to peers.
-     * Payload: { documentId: string, update: Uint8Array|Buffer|number[] }
      */
     socket.on('yjs-update', (payload = {}) => {
       const documentId = payload.documentId || socket.data.documentId;
@@ -127,7 +164,6 @@ function setupSocketIO(httpServer) {
           senderId: socket.id,
         });
 
-        // Schedule debounced persistence to MongoDB
         yjsManager.schedulePersist(documentId);
       } catch (error) {
         socket.emit('socket-error', { message: error.message });
@@ -136,7 +172,6 @@ function setupSocketIO(httpServer) {
 
     /**
      * Explicitly flush and persist the current Y.Doc state to MongoDB.
-     * Payload: { documentId?: string }
      */
     socket.on('save-document', async (payload = {}) => {
       const documentId = payload.documentId || socket.data.documentId;
@@ -150,8 +185,88 @@ function setupSocketIO(httpServer) {
     });
 
     /**
+     * Broadcast user typing / active block indicator to other clients in the room.
+     * Payload: { documentId?: string, blockId?: string|null, isTyping?: boolean }
+     */
+    socket.on('user-typing', (payload = {}) => {
+      const documentId = payload.documentId || socket.data.documentId;
+      if (!documentId) return;
+
+      const isTyping = payload.isTyping !== undefined ? Boolean(payload.isTyping) : true;
+      const blockId = payload.blockId || null;
+
+      presence.setUserTyping(documentId, socket.id, blockId, isTyping);
+
+      socket.to(getRoomName(documentId)).emit('user-typing', {
+        documentId,
+        socketId: socket.id,
+        user: socket.data.user || {},
+        blockId,
+        isTyping,
+      });
+    });
+
+    /**
+     * Acquire a localized lock on a specific AST block.
+     * Payload: { documentId?: string, blockId: string }
+     */
+    socket.on('lock-block', (payload = {}) => {
+      const documentId = payload.documentId || socket.data.documentId;
+      const { blockId } = payload;
+
+      if (!documentId || !blockId || typeof blockId !== 'string') {
+        socket.emit('socket-error', { message: 'documentId and blockId are required to lock a block' });
+        return;
+      }
+
+      const result = presence.lockBlock(documentId, blockId, socket.id, socket.data.user);
+      if (!result.ok) {
+        socket.emit('block-lock-rejected', {
+          documentId,
+          blockId,
+          lockedBy: result.lockedBy,
+        });
+        return;
+      }
+
+      io.to(getRoomName(documentId)).emit('block-locked', {
+        documentId,
+        blockId,
+        socketId: socket.id,
+        user: result.lock.user,
+        lockedAt: result.lock.lockedAt,
+      });
+    });
+
+    /**
+     * Release a localized lock on a specific AST block.
+     * Payload: { documentId?: string, blockId: string }
+     */
+    socket.on('unlock-block', (payload = {}) => {
+      const documentId = payload.documentId || socket.data.documentId;
+      const { blockId } = payload;
+
+      if (!documentId || !blockId || typeof blockId !== 'string') {
+        socket.emit('socket-error', { message: 'documentId and blockId are required to unlock a block' });
+        return;
+      }
+
+      const result = presence.unlockBlock(documentId, blockId, socket.id);
+      if (!result.ok) {
+        socket.emit('socket-error', { message: result.reason });
+        return;
+      }
+
+      io.to(getRoomName(documentId)).emit('block-unlocked', {
+        documentId,
+        blockId,
+        socketId: socket.id,
+        reason: 'manual',
+      });
+    });
+
+    /**
      * Explicitly leave a document room.
-     * Payload: { documentId?: string }
      */
     socket.on('leave-document', async (payload = {}) => {
       const documentId = payload.documentId || socket.data.documentId;
@@ -160,17 +275,12 @@ function setupSocketIO(httpServer) {
       const room = getRoomName(documentId);
       socket.leave(room);
 
-      socket.to(room).emit('user-left', {
-        documentId,
-        socketId: socket.id,
-        user: socket.data.user || {},
-      });
-
       if (socket.data.documentId === documentId) {
         socket.data.documentId = null;
       }
 
-      // Flush pending DB save when the last user leaves the room
+      handleRoomExit(io, socket, documentId, 'leave');
+
       const roomSockets = io.sockets.adapter.rooms.get(room);
       if (!roomSockets || roomSockets.size === 0) {
         await yjsManager.flushPersist(documentId);
@@ -178,18 +288,14 @@ function setupSocketIO(httpServer) {
     });
 
     /**
-     * Notify document room members when a socket disconnects unexpectedly.
+     * Clean up presence, block locks, and pending saves on unexpected disconnect.
      */
     socket.on('disconnecting', () => {
       const documentId = socket.data.documentId;
       if (!documentId) return;
 
       const room = getRoomName(documentId);
-      socket.to(room).emit('user-left', {
-        documentId,
-        socketId: socket.id,
-        user: socket.data.user || {},
-      });
+      handleRoomExit(io, socket, documentId, 'disconnect');
 
       const roomSockets = io.sockets.adapter.rooms.get(room);
       if (roomSockets && roomSockets.size <= 1) {

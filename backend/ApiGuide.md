@@ -487,3 +487,30 @@ npm test
 ```
 
 `tests/yjsPersistence.test.js` verifies saving `yjsState` + AST block snapshots, clearing in-memory `Y.Doc` state (simulating a restart), and restoring all blocks via `loadYDocFromDB()`.
+
+---
+
+## Day 9: User Presence & Localized Block-Level Locking
+
+### Presence & Block-Lock WebSocket Events
+
+| Direction | Event | Payload | Purpose |
+| :--- | :--- | :--- | :--- |
+| Server -> Client | `presence-state` | `{ "documentId": "...", "activeUsers": [...], "locks": { "blk-1": { ... } } }` | Sent on `join-document` with current active users and active block locks. |
+| Server -> Client | `active-users` | `{ "documentId": "...", "activeUsers": [...] }` | Broadcast to room when users join, leave, or disconnect. |
+| Client <-> Server | `user-typing` | `{ "documentId": "...", "blockId": "blk-2", "isTyping": true }` | Broadcasts which block a user is currently editing. |
+| Client -> Server | `lock-block` | `{ "documentId": "...", "blockId": "blk-1" }` | Request a localized lock on a single AST block. |
+| Server -> Client | `block-locked` | `{ "documentId": "...", "blockId": "blk-1", "socketId": "...", "user": { ... } }` | Broadcast to room when a block lock is granted. |
+| Server -> Client | `block-lock-rejected` | `{ "documentId": "...", "blockId": "blk-1", "lockedBy": { ... } }` | Sent to requester if another user already holds the lock on that block. |
+| Client -> Server | `unlock-block` | `{ "documentId": "...", "blockId": "blk-1" }` | Release a block lock (only the lock owner may unlock). |
+| Server -> Client | `block-unlocked` | `{ "documentId": "...", "blockId": "blk-1", "socketId": "...", "reason": "manual" \| "disconnect" }` | Broadcast when a lock is released manually or auto-released on disconnect. |
+
+#### How to Test
+
+Run the test suite from `backend/`:
+
+```bash
+npm test
+```
+
+`tests/presenceAndLocks.test.js` verifies active user tracking, typing indicators, block lock ownership, rejection of conflicting locks, and automatic lock release on disconnect.
