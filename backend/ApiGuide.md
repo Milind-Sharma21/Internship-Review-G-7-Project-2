@@ -514,3 +514,39 @@ npm test
 ```
 
 `tests/presenceAndLocks.test.js` verifies active user tracking, typing indicators, block lock ownership, rejection of conflicting locks, and automatic lock release on disconnect.
+
+---
+
+## Day 10: 10-Concurrent-Client Simulation & Mid-Project Review Readiness
+
+### 10-Client Concurrency Test (`tests/concurrentClients.test.js`)
+
+- **Purpose:** Demonstrates conflict-free CRDT convergence across **10 simultaneous Socket.io + Yjs clients** editing the same document without overwrites.
+- **What It Verifies:**
+  1. All 10 clients connect and join the same document room (`activeUsers.length === 10`).
+  2. All 10 clients concurrently insert a distinct AST block (`heading`, `paragraph`, `code`, `blockquote`) and emit `yjs-update` simultaneously.
+  3. All 10 clients and the server's `Y.Doc` converge to the exact same 10 blocks with zero lost edits.
+
+#### How to Run the 10-Client Demo
+
+From `backend/`:
+
+```bash
+npm run test:concurrency
+```
+
+Or run the entire backend test suite:
+
+```bash
+npm test
+```
+
+### Mid-Project Review Checklist (Weeks 1–2 Complete)
+
+- AST structure & layout diagrams: [`docs/AST_ARCHITECTURE.md`](./docs/AST_ARCHITECTURE.md)
+- Markdown-to-JSON mapping specification: [`docs/AST_ARCHITECTURE.md`](./docs/AST_ARCHITECTURE.md)
+- Nested MongoDB AST schema & recursive pre-save validation: `src/models/Document.js`
+- Document & Block REST APIs: `POST/GET/PUT/PATCH/DELETE /api/documents`
+- Working Socket.io + Yjs CRDT synchronization & MongoDB persistence: `src/sockets/syncHandler.js`, `src/sockets/yjsManager.js`
+- User presence & localized block-level locking: `src/sockets/presenceHandler.js`
+- 10-concurrent-client convergence test: `tests/concurrentClients.test.js`
